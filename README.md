@@ -1,127 +1,51 @@
 # Dota Coach MVP
 
-Standalone Next.js MVP for deterministic Dota 2 coaching with **Lifestealer carry** only.
+A Dota 2 coaching tool for carry players who want to decide what to practise after a match. The product connects a coaching priority to observable match evidence and makes incomplete data visible.
 
-## Implemented flows
-- Pre-Game Assistant (`/pre-game`)
-- Post-Match Coach (`/post-match`)
-- Developer Debug Page (`/debug`)
+**Product owner: Viktor Rendov.** I define the supported player scenarios, decide which observations justify advice and review how the interface explains uncertainty. I use AI-assisted development to iterate on the product and its rules.
 
-## Tech stack
-- Next.js (App Router)
-- TypeScript
-- Route handlers in `src/app/api`
-- Rules-driven engines in `src/lib/dota`
+## What a player can do
 
-## Environment variables
-Create `.env.local` using `.env.example`:
+| Scenario | Implemented experience | Boundary |
+| --- | --- | --- |
+| Prepare for a lane | Enter the allied and opposing lane pairings to get a pre-game plan. | The supported scenario is Lifestealer carry. An unknown matchup may have no difficulty assessment. |
+| Review a match | Select the player and inspect coaching priorities, farm intervals, purchases and available combat evidence. | Post-match rules support a confirmed position-one carry. Lifestealer has additional handling. Signals depend on provider coverage. |
+| Practise a goal | Accept a supported challenge and track eligible subsequent matches. | Missing observations stay pending or unavailable. The same match cannot count twice toward the same goal. |
+| Compare historical win rates | Inspect participant records over 7- and 30-day windows, compare sides and review a series of matches. | Coverage is shown alongside each window. Missing histories do not count as zero. |
 
-```bash
-OPENDOTA_API_KEY=
-STRATZ_API_TOKEN=
-NEXT_PUBLIC_APP_NAME=Dota Coach MVP
-```
+## From a match to a recommendation
 
-### OpenDota key notes
-- OpenDota works without API key on free tier limits.
-- `OPENDOTA_API_KEY` can stay empty for local development.
-- If you have a key, set it in `.env.local`:
+1. **Identify the player and supported role.** OpenDota provides match and roster records. STRATZ supplies supported role or event evidence when available. The post-match flow explains when the role cannot be established.
+2. **Check the available observations.** Purchases can support item timing. A time series can support a farm interval. Missing samples cannot establish what happened during that interval.
+3. **Apply a defined rule.** Carry rules and supported hero overrides select priorities. The interface distinguishes an observed value from a reference threshold and makes available evidence inspectable.
+4. **Give the player a next action.** The player can review a specific interval or accept a supported goal. A nearby death or team event alone cannot establish the cause of a slowdown.
 
-```bash
-OPENDOTA_API_KEY=your_key_here
-```
+The win-rate view uses an equal-weight average of participants with available rates, shows how many are covered and excludes the selected match from its own historical comparison. It is descriptive context, with no validated prediction of the next game's outcome.
+
+## Interface
+
+The following images are real browser captures of the application with synthetic fixtures from November 2026. The player interface shown here is in Russian.
+
+![Pre-game lane plan for a Lifestealer carry fixture](docs/evidence/player-experience/pre-game-desktop.webp)
+
+![Post-match carry review with a timeline and accessible evidence](docs/evidence/player-experience/post-match-desktop.webp)
+
+[Mobile win-rate view](docs/evidence/player-experience/winrates-mobile.webp) · [Capture notes](docs/evidence/player-experience/README.md)
+
+## Product and research scope
+
+The lane planner, post-match carry review, challenge tracking and win-rate views are implemented. The repository also contains research on map coordinates and lane-matchup cohorts. Those studies do not establish player-facing map accuracy or calibrated matchup predictions. Broader role coverage and measured effects on player improvement remain outside the demonstrated scope.
+
+[Post-match design](docs/POST_MATCH_V2.md) · [Farm intervals](docs/FARM_INTERVALS.md) · [Win-rate methodology](docs/WINRATES.md) · [Provider fields](docs/OPENDOTA_FIELDS.md) · [Benchmarks](docs/BENCHMARKS.md)
 
 ## Run locally
+
+Use Node.js 20.9 or later. Copy the tracked environment template to a local environment file and configure any provider access you use. Keep credentials server-side. Some analyses require STRATZ role evidence and can report an unavailable state without it.
+
 ```bash
-npm install
+cp .env.example .env.local
+npm ci
 npm run dev
 ```
-Open `http://localhost:3000`.
 
-
-## Documentation
-- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Tactical Coach v1 design system
-- `docs/DATA_SOURCES.md`
-- `docs/OPENDOTA_FIELDS.md`
-- `docs/BENCHMARKS.md`
-- `docs/BENCHMARK_RESEARCH.md`
-- `docs/ANALYTICS_METHODOLOGY.md`
-- `docs/STRATZ_RESEARCH.md`
-- `docs/UI_COPY_RULES.md`
-
-## API endpoints
-- `POST /api/pre-game/analyze`
-- `POST /api/post-match/analyze`
-- `POST /api/draft/normalize`
-- `GET /api/heroes`
-- `GET /api/debug/env`
-- `GET /api/debug/match/:id`
-- `GET /api/debug/stratz/match/:id?query=basic|playerDeep|teamfightsProbe|eventsProbe|playbackProbe|heroAverageProbe`
-- `GET /api/debug/stratz/schema?type=MatchType`
-- `GET /api/debug/benchmarks/:heroId?matchId=8781054570`
-
-Debug URLs:
-- `/api/debug/env`
-- `/api/debug/match/8781054570`
-- `/api/debug/stratz/match/8781054570?query=basic`
-- `/api/debug/stratz/match/8781054570?query=playerDeep`
-- `/api/debug/stratz/match/8781054570?query=teamfightsProbe`
-- `/api/debug/stratz/match/8781054570?query=eventsProbe`
-- `/api/debug/stratz/match/8781054570?query=playbackProbe`
-- `/api/debug/stratz/match/8781054570?query=heroAverageProbe`
-- `/api/debug/stratz/schema?type=MatchType`
-
-## Notes
-- No database/auth/realtime overlay in v1.
-- STRATZ token is used only server-side in `src/lib/dota/clients/stratz.ts`.
-- If provider fields change, adapters isolate the uncertainty and preserve stable response shapes.
-
-## OpenDota debug diagnostics
-Use these checks when `/api/debug/match/:id` fails locally:
-
-```bash
-curl.exe https://api.opendota.com/api/matches/8781054570
-```
-
-```bash
-node -e "const s=Date.now(); fetch('https://api.opendota.com/api/matches/8781054570').then(async r=>{const t=await r.text(); console.log({status:r.status,length:t.length,durationMs:Date.now()-s})}).catch(e=>console.error(e))"
-```
-
-`curl` может успешно вернуть JSON, а встроенный Node `fetch` (undici) в некоторых сетевых окружениях падать с `ECONNRESET`/`terminated`. В этом случае проект автоматически использует `https` fallback без дополнительных зависимостей.
-
-Then open:
-
-- `/api/debug/match/8781054570`
-- `/api/debug/stratz/match/8781054570?query=basic`
-- `/api/debug/stratz/match/8781054570?query=playerDeep`
-- `/api/debug/stratz/match/8781054570?query=teamfightsProbe`
-- `/api/debug/stratz/match/8781054570?query=eventsProbe`
-- `/api/debug/stratz/match/8781054570?query=playbackProbe`
-- `/api/debug/stratz/match/8781054570?query=heroAverageProbe`
-- `/api/debug/stratz/schema?type=MatchType`
-
-If there is an error, the response now includes `stage: "fetch"` or `stage: "normalize"` so you can see exactly where it failed.
-
-## MVP TODO (Data quality)
-### Immediate
-- Fix STRATZ query mode selection.
-- Add eventsProbe/playbackProbe/heroAverageProbe.
-- Introspect STRATZ detail event types.
-- Document STRATZ confirmed schema fields.
-- Keep STRATZ data in debug until normalized.
-
-### Next
-- Normalize STRATZ events/playback/heroAverage into debug summaries.
-- Validate deathEvents time fields.
-- Validate player position samples.
-- Validate farmDistributionReport.
-- Validate heroAverage as benchmark candidate.
-
-### Future
-- Promote STRATZ deathsByPhase to product UI if normalized.
-- Promote STRATZ death position map if coordinates validated.
-- Promote STRATZ heroAverage benchmarks if methodology clear.
-
-## Next UI (post-match)
-- Use STRATZ deathsByPhase in fights card when available.
-- Keep map/death-location features in research-only status until death positions are product-ready.
+Open the local application and choose the pre-game, post-match or win-rate view. For development, the project scripts include type checking, unit tests, benchmark tests and design checks. See [the design system](docs/DESIGN_SYSTEM.md) and [the data-source notes](docs/DATA_SOURCES.md) for additional context.
